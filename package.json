@@ -9,9 +9,11 @@
   },
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build && node scripts/inject-csp.mjs",
     "start": "serve out",
     "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
     "audit": "pnpm audit --audit-level moderate",
     "verify:offline": "grep -rniE --exclude=githubStars.ts \"fetch\\(|XMLHttpRequest|navigator\\.send|localStorage|sessionStorage|indexedDB\" app lib components || echo \"No network or storage calls found.\""
   },
@@ -41,6 +43,7 @@
     "eslint-config-next": "16.2.10",
     "serve": "^14.2.6",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^5.0.1"
   }
 }

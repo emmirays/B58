@@ -28,6 +28,7 @@ short enough to read in a few minutes, and it runs offline.
 - [Features](#features)
 - [Getting started](#getting-started)
 - [Verifying the offline claim](#verifying-the-offline-claim)
+- [Tests](#tests)
 - [How it works](#how-it-works)
 - [Project structure](#project-structure)
 - [Handling private keys safely](#handling-private-keys-safely)
@@ -82,6 +83,8 @@ Open [http://localhost:3000](http://localhost:3000).
 | `pnpm build` | Build a static site into `out/` |
 | `pnpm start` | Serve `out/` locally |
 | `pnpm lint` | Run ESLint |
+| `pnpm typecheck` | Run TypeScript with no emit |
+| `pnpm test` | Run the conversion and policy tests |
 | `pnpm audit` | Check dependencies for known vulnerabilities |
 | `pnpm verify:offline` | Search the source for network and storage calls |
 
@@ -123,6 +126,48 @@ JetBrains Mono at build time rather than page load, so a build made online works
 fully offline afterwards. A build made offline still works; the GitHub button
 just shows no star count. For a key that holds real funds, this is the way to run
 it.
+
+**4. Let the browser enforce it.** Every exported page carries a Content Security
+Policy, and [`vercel.json`](vercel.json) sends the same policy as a real HTTP
+header. It permits no origin the site does not serve itself: `connect-src 'self'`
+leaves nowhere to send a key, `img-src` and `form-action` close the two usual
+ways of smuggling data out through something other than a fetch, and
+`frame-ancestors 'none'` stops another site embedding this one to read from it.
+The point is that these are not promises. If a dependency were compromised
+tomorrow and tried to phone your key home, the browser would block the request
+and log it to the console.
+
+The policy allows inline scripts, because a static export has no server to issue
+the per-request nonce that would let it forbid them. So it is not a complete
+defence against script injection. What it does defend against is the step after
+injection: getting your key off the page.
+
+The policy lives in [`lib/csp.mjs`](lib/csp.mjs) and
+[`scripts/inject-csp.mjs`](scripts/inject-csp.mjs) writes it into each page at
+the very top of `<head>`, ahead of every script tag, since a policy in a meta tag
+governs only what the parser reads after it.
+
+## Tests
+
+```bash
+pnpm test
+```
+
+The suite covers the part where a bug costs someone their money:
+
+- **Base58 against the published Bitcoin test vectors**, plus 20,000 generated
+  round trips checked against a second, independent implementation written with
+  `BigInt`. Agreement between two implementations that share no code is what
+  makes the encoder trustworthy, rather than only self-consistent.
+- **Leading zero bytes**, which are the classic Base58 bug. A 64 byte key that
+  begins with a zero byte must encode to a leading `1`; drop it and the key
+  decodes one byte short.
+- **Every rejection path**, checking the message names the real problem and the
+  offending index or character position.
+- **Key validation**, including keys whose seed and public key halves do not
+  belong together, which must be reported rather than shown as a working address.
+- **The Content Security Policy**, asserting it names no external origin and that
+  the header in `vercel.json` matches the one built into the pages.
 
 ## How it works
 
@@ -166,6 +211,10 @@ app/
 lib/
   base58.ts                     Base58 encode and decode, alphabet check
   solanaKeys.ts                 parsing, validation, derivation, generation
+  csp.mjs                       the Content Security Policy, defined once
+  *.test.ts                     the test suite, beside the code it covers
+scripts/
+  inject-csp.mjs                writes the policy into each exported page
 components/
   ui/                           shadcn primitives (button, card, badge, textarea)
   interior/                     copy button, segmented control
@@ -210,8 +259,11 @@ than accept. The source is here for exactly that reason.
 
 Issues and pull requests are welcome.
 
-Good things to help with: additional input formats, test coverage for the
-conversion logic in `lib/`, accessibility fixes, and clearer error messages.
+Good things to help with: additional input formats, more cases in the `lib/`
+test suite, accessibility fixes, and clearer error messages.
+
+Please run `pnpm lint`, `pnpm typecheck`, and `pnpm test` before opening a pull
+request. CI runs all three plus a build on every pull request.
 
 Before opening a PR:
 

@@ -98,6 +98,22 @@ Your key lives only in React state for the lifetime of the page. It is never
 written to `localStorage`, `sessionStorage`, IndexedDB, the URL, or a cookie, so
 closing the tab is enough to discard it.
 
+**The browser enforces the claim too.** Every page ships a Content Security
+Policy, sent both as a meta tag and, on the hosted copy, as an HTTP header from
+[`vercel.json`](vercel.json). It allows no origin the site does not serve itself.
+`connect-src 'self'` means there is nowhere to send a key; `img-src` and
+`form-action` close the usual ways of smuggling data out without a fetch;
+`object-src`, `base-uri`, and `frame-ancestors` are all `'none'`. So if a
+dependency were compromised upstream and tried to exfiltrate a key, the browser
+would refuse the request rather than rely on anyone noticing the new code.
+
+The policy does allow inline scripts. A static export has no server to mint the
+per-request nonce that would let it forbid them, so the policy is not a full
+defence against script injection — it is a defence against what an injected
+script would need to do next. The single definition lives in
+[`lib/csp.mjs`](lib/csp.mjs) and a test asserts the header and the meta tag never
+drift apart.
+
 **What the model does not cover.** The page cannot protect a key from the
 environment it runs in. A compromised OS, a malicious browser extension, a
 keylogger, or another application reading your clipboard all sit outside what any
